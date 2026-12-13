@@ -29,7 +29,7 @@ RUN apt-get update \
 
 # Verlihub
 # renovate: datasource=github-releases packageName=Verlihub/verlihub versioning=loose
-ARG VERLIHUB_VERSION="1.6.0.0"
+ARG VERLIHUB_VERSION="2.0.0.0"
 RUN mkdir -p /tmp/verlihub \
     && git clone --depth 1 --branch ${VERLIHUB_VERSION} https://github.com/Verlihub/verlihub.git \
     && mkdir -p verlihub/build \
