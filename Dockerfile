@@ -9,8 +9,10 @@ RUN apt-get update \
     ca-certificates \
     cmake \
     libicu-dev \
-    libpcre3-dev \
+    libpcre2-dev \
     libssl-dev \
+    libcrypt-dev \
+    zlib1g-dev \
     libmaxminddb-dev \
     gettext \
     libasprintf-dev \
@@ -29,13 +31,13 @@ RUN apt-get update \
 
 # Verlihub
 # renovate: datasource=github-releases packageName=Verlihub/verlihub versioning=loose
-ARG VERLIHUB_VERSION="1.6.0.0"
+ARG VERLIHUB_VERSION="2.0.0.0"
 RUN mkdir -p /tmp/verlihub \
     && git clone --depth 1 --branch ${VERLIHUB_VERSION} https://github.com/Verlihub/verlihub.git \
     && mkdir -p verlihub/build \
     && cd verlihub/build \
     && cmake -DWITH_PLUGINS=OFF .. \
-    && make \
+    && make -j"$(nproc)" \
     && make install DESTDIR=/tmp/verlihub
 
 FROM debian:12.15-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
@@ -62,7 +64,9 @@ COPY s6-rc.d/ /etc/s6-overlay/s6-rc.d/
 
 # Install runtime dependencies
 RUN apt-get --no-install-recommends --yes install \
-    libpcre3 \
+    ca-certificates \
+    libpcre2-8-0 \
+    libssl3 \
     libmaxminddb0 \
     libicu72 \
     libasprintf0v5 \
