@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.0.0](https://github.com/MattKobayashi/container-verlihub/compare/v1.1.2...v2.0.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* update verlihub to 2.0.0.0 ([#194](https://github.com/MattKobayashi/container-verlihub/issues/194))
+
+### Features
+
+* update verlihub to 2.0.0.0 ([#194](https://github.com/MattKobayashi/container-verlihub/issues/194)) ([8cafc90](https://github.com/MattKobayashi/container-verlihub/commit/8cafc90f901eb5da249facb39e608a440fce2523))
+
 ## [1.1.2](https://github.com/MattKobayashi/container-verlihub/compare/v1.1.1...v1.1.2) (2026-10-28)
 
 
