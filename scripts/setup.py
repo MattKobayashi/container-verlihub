@@ -52,15 +52,11 @@ def copy_default_configs(src_dir, dst_dir):
                 shutil.copy2(src_file, dst_file)
 
 
-def read_secret(secrets_dir, secret_name):
-    """Reads and strips a Docker secret file or exits with status 1."""
-    secret_path = os.path.join(secrets_dir, secret_name)
-    try:
-        with open(secret_path, "r", encoding="utf-8") as file:
-            return file.read().strip()
-    except FileNotFoundError:
-        print(f"{secret_name} secret not found.")
-        sys.exit(1)
+def read_file_stripped(directory, filename):
+    """Reads and strips a UTF-8 file from directory."""
+    file_path = os.path.join(directory, filename)
+    with open(file_path, "r", encoding="utf-8") as file:
+        return file.read().strip()
 
 
 def main(
@@ -87,7 +83,11 @@ def main(
         mysql_db_host = env["VH_MYSQL_DB_HOST"]
         mysql_db_name = env.get("VH_MYSQL_DB_NAME", "verlihub")
         mysql_user = env.get("VH_MYSQL_USER", "verlihub")
-        mysql_password = read_secret(secrets_dir, "VH_MYSQL_PASSWORD")
+        try:
+            mysql_password = read_file_stripped(secrets_dir, "VH_MYSQL_PASSWORD")
+        except FileNotFoundError:
+            print("VH_MYSQL_PASSWORD secret not found.")
+            sys.exit(1)
         hub_config_dir = (
             env.get("VH_HUB_CONFIG_DIR", "/opt/verlihub/.config/verlihub").rstrip("/")
             or "/"
@@ -96,7 +96,13 @@ def main(
         hub_port = env.get("VH_HUB_PORT", "4111")
         hub_name = env.get("VH_HUB_NAME", "Verlihub")
         hub_master_name = env["VH_HUB_MASTER_NAME"]
-        hub_master_password = read_secret(secrets_dir, "VH_HUB_MASTER_PASSWORD")
+        try:
+            hub_master_password = read_file_stripped(
+                secrets_dir, "VH_HUB_MASTER_PASSWORD"
+            )
+        except FileNotFoundError:
+            print("VH_HUB_MASTER_PASSWORD secret not found.")
+            sys.exit(1)
     except KeyError:
         print("One or more environment variables not set.")
         sys.exit(1)
@@ -228,10 +234,11 @@ VALUES (%s, 10, %s, 0, 0);
     os.makedirs(hub_config_dir, exist_ok=True)
     copy_default_configs(default_config_dir, hub_config_dir)
 
-    # Generate the configuration file
+    # Generate the configuration file (0600 since Verlihub's dbconfig holds db_pass)
     dbconfig_path = os.path.join(hub_config_dir, "dbconfig")
     try:
-        with open(dbconfig_path, "w", encoding="utf-8") as config_file:
+        fd = os.open(dbconfig_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as config_file:
             config_content = (
                 f"db_host = {mysql_db_host}\n"
                 f"db_data = {mysql_db_name}\n"
@@ -240,6 +247,7 @@ VALUES (%s, 10, %s, 0, 0);
                 "db_charset = utf8mb4\n"
             )
             config_file.write(config_content)
+        os.chmod(dbconfig_path, 0o600)
         print(f"Configuration file created at {dbconfig_path}")
     except OSError as e:
         print("An error occurred while writing to the file", f"{dbconfig_path}: {e}")

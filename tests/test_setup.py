@@ -2,6 +2,7 @@
 
 import importlib.util
 import io
+import stat
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -269,6 +270,7 @@ class MainInitializationTests(unittest.TestCase):
                     "db_charset = utf8mb4\n"
                 ),
             )
+            self.assertEqual(stat.S_IMODE((hub_cfg / "dbconfig").stat().st_mode), 0o600)
             self.assertEqual(
                 env_file.read_text(encoding="utf-8"),
                 f"VERLIHUB_CFG={hub_cfg}\n",

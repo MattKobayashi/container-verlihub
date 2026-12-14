@@ -53,6 +53,7 @@ def wait_for_nmdc_banner(host="127.0.0.1", port=411, timeout=60):
 def fetch_tls_nmdc_banner(host="127.0.0.1", port=411):
     """Connects over TLS to Verlihub on the shared NMDC port and reads $Lock."""
     ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
     with (
