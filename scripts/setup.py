@@ -5,18 +5,22 @@ import os
 import shutil
 import sys
 
-import mysql.connector
-from mysql.connector import Error
+try:
+    import mysql.connector
+    from mysql.connector import Error
+except ImportError:  # pragma: no cover
+    mysql = None
+    Error = Exception
 
 
-def execute_query(query_connection, query, params=None):
+def execute_query(query_connection, query, params=None, error_cls=Error):
     """Executes a query on the database."""
     cursor = query_connection.cursor()
     try:
         cursor.execute(query, params)
         query_connection.commit()
         print("Query executed successfully")
-    except Error as e:
+    except error_cls as e:
         print(f"The error '{e}' occurred")
 
 
@@ -48,95 +52,113 @@ def copy_default_configs(src_dir, dst_dir):
                 shutil.copy2(src_file, dst_file)
 
 
-# Get the configuration from environment variables and secrets
-try:
-    VH_MYSQL_DB_HOST = os.environ["VH_MYSQL_DB_HOST"]
-    VH_MYSQL_DB_NAME = os.environ.get("VH_MYSQL_DB_NAME", "verlihub")
-    VH_MYSQL_USER = os.environ.get("VH_MYSQL_USER", "verlihub")
+def read_secret(secrets_dir, secret_name):
+    """Reads and strips a Docker secret file or exits with status 1."""
+    secret_path = os.path.join(secrets_dir, secret_name)
     try:
-        with open("/run/secrets/VH_MYSQL_PASSWORD", "r", encoding="utf-8") as file:
-            VH_MYSQL_PASSWORD = file.read().strip()
+        with open(secret_path, "r", encoding="utf-8") as file:
+            return file.read().strip()
     except FileNotFoundError:
-        print("VH_MYSQL_PASSWORD secret not found.")
+        print(f"{secret_name} secret not found.")
         sys.exit(1)
-    VH_HUB_CONFIG_DIR = (
-        os.environ.get("VH_HUB_CONFIG_DIR", "/opt/verlihub/.config/verlihub").rstrip(
-            "/"
+
+
+def main(
+    env=None,
+    secrets_dir="/run/secrets",
+    default_reglist_path="/usr/local/share/verlihub/sql/default_reglist.sql",
+    default_config_dir="/usr/local/share/verlihub/config",
+    env_file_path="/opt/verlihub/verlihub.env",
+    connector=None,
+):
+    """Initialises the Verlihub database and configuration files."""
+    if env is None:
+        env = os.environ
+    if connector is None:
+        if mysql is None:
+            print("mysql-connector-python is not installed.")
+            sys.exit(1)
+        connector = mysql.connector
+
+    db_error = getattr(connector, "Error", Error)
+
+    # Get the configuration from environment variables and secrets
+    try:
+        mysql_db_host = env["VH_MYSQL_DB_HOST"]
+        mysql_db_name = env.get("VH_MYSQL_DB_NAME", "verlihub")
+        mysql_user = env.get("VH_MYSQL_USER", "verlihub")
+        mysql_password = read_secret(secrets_dir, "VH_MYSQL_PASSWORD")
+        hub_config_dir = (
+            env.get("VH_HUB_CONFIG_DIR", "/opt/verlihub/.config/verlihub").rstrip("/")
+            or "/"
         )
-        or "/"
-    )
-    VH_HUB_HOST = os.environ["VH_HUB_HOST"]
-    VH_HUB_PORT = os.environ.get("VH_HUB_PORT", "4111")
-    VH_HUB_NAME = os.environ.get("VH_HUB_NAME", "Verlihub")
-    VH_HUB_MASTER_NAME = os.environ["VH_HUB_MASTER_NAME"]
-    try:
-        with open("/run/secrets/VH_HUB_MASTER_PASSWORD", "r", encoding="utf-8") as file:
-            VH_HUB_MASTER_PASSWORD = file.read().strip()
-    except FileNotFoundError:
-        print("VH_HUB_MASTER_PASSWORD secret not found.")
+        hub_host = env["VH_HUB_HOST"]
+        hub_port = env.get("VH_HUB_PORT", "4111")
+        hub_name = env.get("VH_HUB_NAME", "Verlihub")
+        hub_master_name = env["VH_HUB_MASTER_NAME"]
+        hub_master_password = read_secret(secrets_dir, "VH_HUB_MASTER_PASSWORD")
+    except KeyError:
+        print("One or more environment variables not set.")
         sys.exit(1)
-except KeyError:
-    print("One or more environment variables not set.")
-    sys.exit(1)
 
-mysql_host, mysql_port = split_host_port(VH_MYSQL_DB_HOST)
+    mysql_host, mysql_port = split_host_port(mysql_db_host)
 
-# Connect to the MySQL database
-try:
-    connection = mysql.connector.connect(
-        host=mysql_host,
-        port=mysql_port,
-        user=VH_MYSQL_USER,
-        passwd=VH_MYSQL_PASSWORD,
-        database=VH_MYSQL_DB_NAME,
-        charset="utf8mb4",
-        collation="utf8mb4_general_ci",
+    # Connect to the MySQL database
+    try:
+        connection = connector.connect(
+            host=mysql_host,
+            port=mysql_port,
+            user=mysql_user,
+            passwd=mysql_password,
+            database=mysql_db_name,
+            charset="utf8mb4",
+            collation="utf8mb4_general_ci",
+        )
+        print("Connection to MySQL DB successful")
+    except db_error as e:
+        print(f"The error '{e}' occurred")
+        sys.exit(1)
+
+    hub_host_val = (
+        hub_host if str(hub_port) == "411" else f"{hub_host}:{hub_port}"
     )
-    print("Connection to MySQL DB successful")
-except mysql.connector.Error as e:
-    print(f"The error '{e}' occurred")
-    sys.exit(1)
 
-hub_host_val = (
-    VH_HUB_HOST if str(VH_HUB_PORT) == "411" else f"{VH_HUB_HOST}:{VH_HUB_PORT}"
-)
-
-# Define the configuration queries
-config_queries = [
-    (
-        """CREATE TABLE IF NOT EXISTS SetupList (
+    # Define the configuration queries
+    config_queries = [
+        (
+            """CREATE TABLE IF NOT EXISTS SetupList (
             file varchar(30),
             var varchar(50),
             val text,
             PRIMARY KEY(file, var)
         );""",
-        None,
-    ),
-    (
-        """INSERT INTO SetupList (file, var, val)
+            None,
+        ),
+        (
+            """INSERT INTO SetupList (file, var, val)
         VALUES ('config', 'hub_host', %s)
         ON DUPLICATE KEY UPDATE val = VALUES(val);""",
-        (hub_host_val,),
-    ),
-    (
-        """INSERT INTO SetupList (file, var, val)
+            (hub_host_val,),
+        ),
+        (
+            """INSERT INTO SetupList (file, var, val)
         VALUES ('config', 'listen_port', %s)
         ON DUPLICATE KEY UPDATE val = VALUES(val);""",
-        (str(VH_HUB_PORT),),
-    ),
-    (
-        """INSERT INTO SetupList (file, var, val)
+            (str(hub_port),),
+        ),
+        (
+            """INSERT INTO SetupList (file, var, val)
         VALUES ('config', 'hub_name', %s)
         ON DUPLICATE KEY UPDATE val = VALUES(val);""",
-        (VH_HUB_NAME,),
-    ),
-    (
-        """INSERT IGNORE INTO SetupList (file, var, val)
+            (hub_name,),
+        ),
+        (
+            """INSERT IGNORE INTO SetupList (file, var, val)
         VALUES ('config', 'tls_cert_host', %s);""",
-        (VH_HUB_HOST,),
-    ),
-    (
-        """CREATE TABLE IF NOT EXISTS reglist (
+            (hub_host,),
+        ),
+        (
+            """CREATE TABLE IF NOT EXISTS reglist (
             nick varchar(64) NOT NULL,
             class int(2) DEFAULT 1,
             class_protect int(2) DEFAULT 0,
@@ -169,69 +191,72 @@ config_queries = [
             INDEX login_index (login_last),
             INDEX logout_index (logout_last)
         );""",
-        None,
-    ),
-]
+            None,
+        ),
+    ]
 
-# Execute the configuration queries
-for config_query, params in config_queries:
-    execute_query(connection, config_query, params)
+    # Execute the configuration queries
+    for config_query, params in config_queries:
+        execute_query(connection, config_query, params, error_cls=db_error)
 
-# Create the master user
-master_query = """
+    # Create the master user
+    master_query = """
 INSERT IGNORE INTO reglist (nick, class, login_pwd, pwd_change, pwd_crypt)
 VALUES (%s, 10, %s, 0, 0);
 """
-execute_query(
-    connection,
-    master_query,
-    (VH_HUB_MASTER_NAME, VH_HUB_MASTER_PASSWORD),
-)
-
-# Import the contents of default_reglist.sql
-try:
-    with open(
-        "/usr/local/share/verlihub/sql/default_reglist.sql", "r", encoding="utf-8"
-    ) as sql_file:
-        sql_script = sql_file.read()
-        cursor = connection.cursor()
-        cursor.execute(sql_script)
-        connection.commit()
-except IOError as e:
-    print(f"An error occurred while reading the file: {e}")
-except Error as e:
-    print(f"The error '{e}' occurred")
-
-# Close the MySQL database connection
-connection.close()
-
-# Ensure configuration directory exists and populate missing default files
-os.makedirs(VH_HUB_CONFIG_DIR, exist_ok=True)
-copy_default_configs("/usr/local/share/verlihub/config", VH_HUB_CONFIG_DIR)
-
-# Generate the configuration file
-dbconfig_path = os.path.join(VH_HUB_CONFIG_DIR, "dbconfig")
-try:
-    with open(dbconfig_path, "w", encoding="utf-8") as config_file:
-        config_content = (
-            f"db_host = {VH_MYSQL_DB_HOST}\n"
-            f"db_data = {VH_MYSQL_DB_NAME}\n"
-            f"db_user = {VH_MYSQL_USER}\n"
-            f"db_pass = {VH_MYSQL_PASSWORD}\n"
-            "db_charset = utf8mb4\n"
-        )
-        config_file.write(config_content)
-    print(f"Configuration file created at {dbconfig_path}")
-except IOError as e:
-    print("An error occurred while writing to the file", f"{dbconfig_path}: {e}")
-
-# Export the configuration directory as an environment variable
-try:
-    with open("/opt/verlihub/verlihub.env", "w", encoding="utf-8") as env_file:
-        env_file.write(f"VERLIHUB_CFG={VH_HUB_CONFIG_DIR}\n")
-    print("Environment file created at /opt/verlihub/verlihub.env")
-except IOError as e:
-    print(
-        "An error occurred while writing to the file",
-        f"/opt/verlihub/verlihub.env: {e}",
+    execute_query(
+        connection,
+        master_query,
+        (hub_master_name, hub_master_password),
+        error_cls=db_error,
     )
+
+    # Import the contents of default_reglist.sql
+    try:
+        with open(default_reglist_path, "r", encoding="utf-8") as sql_file:
+            sql_script = sql_file.read()
+            cursor = connection.cursor()
+            cursor.execute(sql_script)
+            connection.commit()
+    except IOError as e:
+        print(f"An error occurred while reading the file: {e}")
+    except db_error as e:
+        print(f"The error '{e}' occurred")
+
+    # Close the MySQL database connection
+    connection.close()
+
+    # Ensure configuration directory exists and populate missing default files
+    os.makedirs(hub_config_dir, exist_ok=True)
+    copy_default_configs(default_config_dir, hub_config_dir)
+
+    # Generate the configuration file
+    dbconfig_path = os.path.join(hub_config_dir, "dbconfig")
+    try:
+        with open(dbconfig_path, "w", encoding="utf-8") as config_file:
+            config_content = (
+                f"db_host = {mysql_db_host}\n"
+                f"db_data = {mysql_db_name}\n"
+                f"db_user = {mysql_user}\n"
+                f"db_pass = {mysql_password}\n"
+                "db_charset = utf8mb4\n"
+            )
+            config_file.write(config_content)
+        print(f"Configuration file created at {dbconfig_path}")
+    except IOError as e:
+        print("An error occurred while writing to the file", f"{dbconfig_path}: {e}")
+
+    # Export the configuration directory as an environment variable
+    try:
+        with open(env_file_path, "w", encoding="utf-8") as env_file:
+            env_file.write(f"VERLIHUB_CFG={hub_config_dir}\n")
+        print(f"Environment file created at {env_file_path}")
+    except IOError as e:
+        print(
+            "An error occurred while writing to the file",
+            f"{env_file_path}: {e}",
+        )
+
+
+if __name__ == "__main__":
+    main()
