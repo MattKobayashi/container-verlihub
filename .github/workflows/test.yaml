@@ -1,6 +1,20 @@
 ---
 # yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
 jobs:
+  unit:
+    name: Unit tests
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    steps:
+      # Checkout repository
+      # https://github.com/actions/checkout
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Run unit tests
+      - name: Run unit tests
+        run: |
+          python3 -m unittest discover -s tests -v
   image:
     name: Image
     permissions:
@@ -21,19 +35,20 @@ jobs:
       - name: Build and start image
         run: |
           docker compose up --detach
+      # Run integration checks
+      - name: Run integration tests
+        run: |
+          python3 tests/integration_test.py
       # Grab the container logs
-      - name: Grab container logs
+      - if: always()
+        name: Grab container logs
         run: |
-          sleep 10
           docker compose logs verlihub
-      # Attempt TCP connection
-      - name: Attempt TCP connection
-        run: |
-          nc -zv 127.0.0.1 411
       # Stop and remove containers
-      - name: Stop and remove container
+      - if: always()
+        name: Stop and remove container
         run: |
-          docker compose down
+          docker compose down -v
 name: Test
 on:
   pull_request:
