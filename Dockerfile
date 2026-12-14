@@ -61,6 +61,7 @@ ADD https://github.com/just-containers/s6-overlay/releases/download/${S6_OVERLAY
 RUN echo "$(cat s6-overlay-x86_64.tar.xz.sha256)" | sha256sum -c - \
     && tar -C / -Jxpf /tmp/s6-overlay-x86_64.tar.xz
 COPY s6-rc.d/ /etc/s6-overlay/s6-rc.d/
+COPY user-bundles.d/ /etc/s6-overlay/user-bundles.d/
 
 # Install runtime dependencies
 RUN apt-get --no-install-recommends --yes install \
