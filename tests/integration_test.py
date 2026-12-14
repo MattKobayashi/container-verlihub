@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Integration tests for the running Verlihub Docker Compose stack."""
 
 import re
@@ -56,10 +55,12 @@ def fetch_tls_nmdc_banner(host="127.0.0.1", port=411):
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    with socket.create_connection((host, port), timeout=5) as raw_sock:
-        with ctx.wrap_socket(raw_sock, server_hostname="verlihub") as tls_sock:
-            tls_sock.settimeout(5)
-            return tls_sock.recv(4096)
+    with (
+        socket.create_connection((host, port), timeout=5) as raw_sock,
+        ctx.wrap_socket(raw_sock, server_hostname="verlihub") as tls_sock,
+    ):
+        tls_sock.settimeout(5)
+        return tls_sock.recv(4096)
 
 
 def query_mariadb(sql):
@@ -107,9 +108,9 @@ def main():
 
     # 2. Verify TLS NMDC handshake on the same port and certificate SAN
     tls_banner = fetch_tls_nmdc_banner()
-    assert b"$Lock " in tls_banner and f"Pk=Verlihub {version}|".encode() in tls_banner, (
-        f"Expected Verlihub {version} in TLS banner, got {tls_banner!r}"
-    )
+    assert (
+        b"$Lock " in tls_banner and f"Pk=Verlihub {version}|".encode() in tls_banner
+    ), f"Expected Verlihub {version} in TLS banner, got {tls_banner!r}"
     cert_text = run_cmd(
         [
             "docker",
@@ -125,7 +126,9 @@ def main():
             "-text",
         ]
     ).stdout
-    assert "DNS:verlihub" in cert_text, f"Expected DNS:verlihub SAN in cert:\n{cert_text}"
+    assert "DNS:verlihub" in cert_text, (
+        f"Expected DNS:verlihub SAN in cert:\n{cert_text}"
+    )
 
     # 3. Verify binary version, shared library resolution, and non-root execution
     ver_out = run_cmd(
@@ -168,7 +171,16 @@ def main():
         "assert all(ok for _, ok in found), f'verlihub not running as verlihub uid: {found}'\n"
     )
     run_cmd(
-        ["docker", "compose", "exec", "-T", "verlihub", "python3", "-c", proc_owner_script]
+        [
+            "docker",
+            "compose",
+            "exec",
+            "-T",
+            "verlihub",
+            "python3",
+            "-c",
+            proc_owner_script,
+        ]
     )
 
     # 4. Verify database initialization (SetupList and reglist)

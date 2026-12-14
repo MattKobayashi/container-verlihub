@@ -6,8 +6,8 @@ import shutil
 import sys
 
 try:
-    import mysql.connector
-    from mysql.connector import Error
+    import mysql.connector  # type: ignore[import-not-found]
+    from mysql.connector import Error  # type: ignore[import-not-found]
 except ImportError:  # pragma: no cover
     mysql = None
     Error = Exception
@@ -119,9 +119,7 @@ def main(
         print(f"The error '{e}' occurred")
         sys.exit(1)
 
-    hub_host_val = (
-        hub_host if str(hub_port) == "411" else f"{hub_host}:{hub_port}"
-    )
+    hub_host_val = hub_host if str(hub_port) == "411" else f"{hub_host}:{hub_port}"
 
     # Define the configuration queries
     config_queries = [
@@ -218,7 +216,7 @@ VALUES (%s, 10, %s, 0, 0);
             cursor = connection.cursor()
             cursor.execute(sql_script)
             connection.commit()
-    except IOError as e:
+    except OSError as e:
         print(f"An error occurred while reading the file: {e}")
     except db_error as e:
         print(f"The error '{e}' occurred")
@@ -243,7 +241,7 @@ VALUES (%s, 10, %s, 0, 0);
             )
             config_file.write(config_content)
         print(f"Configuration file created at {dbconfig_path}")
-    except IOError as e:
+    except OSError as e:
         print("An error occurred while writing to the file", f"{dbconfig_path}: {e}")
 
     # Export the configuration directory as an environment variable
@@ -251,7 +249,7 @@ VALUES (%s, 10, %s, 0, 0);
         with open(env_file_path, "w", encoding="utf-8") as env_file:
             env_file.write(f"VERLIHUB_CFG={hub_config_dir}\n")
         print(f"Environment file created at {env_file_path}")
-    except IOError as e:
+    except OSError as e:
         print(
             "An error occurred while writing to the file",
             f"{env_file_path}: {e}",

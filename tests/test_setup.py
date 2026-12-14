@@ -2,7 +2,6 @@
 
 import importlib.util
 import io
-import os
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -12,8 +11,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SETUP_PATH = REPO_ROOT / "scripts" / "setup.py"
 
 SPEC = importlib.util.spec_from_file_location("verlihub_setup", SETUP_PATH)
-setup = importlib.util.module_from_spec(SPEC)
+assert SPEC is not None
 assert SPEC.loader is not None
+setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(setup)
 
 
@@ -74,13 +74,19 @@ class SplitHostPortTests(unittest.TestCase):
     """Tests for split_host_port."""
 
     def test_hostname_without_port_uses_default(self):
-        self.assertEqual(setup.split_host_port("verlihub_mysql"), ("verlihub_mysql", 3306))
+        self.assertEqual(
+            setup.split_host_port("verlihub_mysql"), ("verlihub_mysql", 3306)
+        )
 
     def test_hostname_with_numeric_port(self):
-        self.assertEqual(setup.split_host_port("db.internal:3307"), ("db.internal", 3307))
+        self.assertEqual(
+            setup.split_host_port("db.internal:3307"), ("db.internal", 3307)
+        )
 
     def test_hostname_with_non_numeric_port_falls_back(self):
-        self.assertEqual(setup.split_host_port("db.internal:abc"), ("db.internal:abc", 3306))
+        self.assertEqual(
+            setup.split_host_port("db.internal:abc"), ("db.internal:abc", 3306)
+        )
 
     def test_bracketed_ipv6_with_port(self):
         self.assertEqual(setup.split_host_port("[::1]:3308"), ("::1", 3308))
@@ -106,8 +112,12 @@ class CopyDefaultConfigsTests(unittest.TestCase):
 
             setup.copy_default_configs(str(src), str(dst))
 
-            self.assertEqual((dst / "motd").read_text(encoding="utf-8"), "custom motd\n")
-            self.assertEqual((dst / "rules").read_text(encoding="utf-8"), "default rules\n")
+            self.assertEqual(
+                (dst / "motd").read_text(encoding="utf-8"), "custom motd\n"
+            )
+            self.assertEqual(
+                (dst / "rules").read_text(encoding="utf-8"), "default rules\n"
+            )
             self.assertEqual(
                 (dst / "ru" / "help_usr").read_text(encoding="utf-8"), "russian help\n"
             )
@@ -144,7 +154,12 @@ class ExecuteQueryTests(unittest.TestCase):
 class MainInitializationTests(unittest.TestCase):
     """Tests for main() environment parsing, DB queries, and generated files."""
 
-    def _create_secrets(self, secrets_dir, mysql_pw="sqlpw\n", master_pw="hubpw\n"):
+    def _create_secrets(
+        self,
+        secrets_dir: Path,
+        mysql_pw: str | None = "sqlpw\n",
+        master_pw: str | None = "hubpw\n",
+    ) -> None:
         if mysql_pw is not None:
             (secrets_dir / "VH_MYSQL_PASSWORD").write_text(mysql_pw, encoding="utf-8")
         if master_pw is not None:
@@ -215,8 +230,7 @@ class MainInitializationTests(unittest.TestCase):
             )
             self.assertTrue(
                 any(
-                    "'listen_port'" in q and p == ("4111",)
-                    for q, p in queries_by_param
+                    "'listen_port'" in q and p == ("4111",) for q, p in queries_by_param
                 )
             )
             self.assertTrue(
@@ -240,9 +254,7 @@ class MainInitializationTests(unittest.TestCase):
                     for q, p in queries_by_param
                 )
             )
-            self.assertTrue(
-                any("VALUES ('pinger')" in q for q, _ in queries_by_param)
-            )
+            self.assertTrue(any("VALUES ('pinger')" in q for q, _ in queries_by_param))
 
             self.assertEqual(
                 (hub_cfg / "faq").read_text(encoding="utf-8"), "FAQ content\n"
@@ -309,13 +321,12 @@ class MainInitializationTests(unittest.TestCase):
             secrets_dir = Path(tmpdir)
             self._create_secrets(secrets_dir)
             buf = io.StringIO()
-            with redirect_stdout(buf):
-                with self.assertRaises(SystemExit) as ctx:
-                    setup.main(
-                        env={"VH_MYSQL_DB_HOST": "db"},
-                        secrets_dir=str(secrets_dir),
-                        connector=FakeConnector(),
-                    )
+            with redirect_stdout(buf), self.assertRaises(SystemExit) as ctx:
+                setup.main(
+                    env={"VH_MYSQL_DB_HOST": "db"},
+                    secrets_dir=str(secrets_dir),
+                    connector=FakeConnector(),
+                )
             self.assertEqual(ctx.exception.code, 1)
             self.assertIn("One or more environment variables not set.", buf.getvalue())
 
@@ -324,17 +335,16 @@ class MainInitializationTests(unittest.TestCase):
             secrets_dir = Path(tmpdir)
             self._create_secrets(secrets_dir, mysql_pw=None, master_pw="pw")
             buf = io.StringIO()
-            with redirect_stdout(buf):
-                with self.assertRaises(SystemExit) as ctx:
-                    setup.main(
-                        env={
-                            "VH_MYSQL_DB_HOST": "db",
-                            "VH_HUB_HOST": "hub",
-                            "VH_HUB_MASTER_NAME": "op",
-                        },
-                        secrets_dir=str(secrets_dir),
-                        connector=FakeConnector(),
-                    )
+            with redirect_stdout(buf), self.assertRaises(SystemExit) as ctx:
+                setup.main(
+                    env={
+                        "VH_MYSQL_DB_HOST": "db",
+                        "VH_HUB_HOST": "hub",
+                        "VH_HUB_MASTER_NAME": "op",
+                    },
+                    secrets_dir=str(secrets_dir),
+                    connector=FakeConnector(),
+                )
             self.assertEqual(ctx.exception.code, 1)
             self.assertIn("VH_MYSQL_PASSWORD secret not found.", buf.getvalue())
 
@@ -343,17 +353,16 @@ class MainInitializationTests(unittest.TestCase):
             secrets_dir = Path(tmpdir)
             self._create_secrets(secrets_dir, mysql_pw="pw", master_pw=None)
             buf = io.StringIO()
-            with redirect_stdout(buf):
-                with self.assertRaises(SystemExit) as ctx:
-                    setup.main(
-                        env={
-                            "VH_MYSQL_DB_HOST": "db",
-                            "VH_HUB_HOST": "hub",
-                            "VH_HUB_MASTER_NAME": "op",
-                        },
-                        secrets_dir=str(secrets_dir),
-                        connector=FakeConnector(),
-                    )
+            with redirect_stdout(buf), self.assertRaises(SystemExit) as ctx:
+                setup.main(
+                    env={
+                        "VH_MYSQL_DB_HOST": "db",
+                        "VH_HUB_HOST": "hub",
+                        "VH_HUB_MASTER_NAME": "op",
+                    },
+                    secrets_dir=str(secrets_dir),
+                    connector=FakeConnector(),
+                )
             self.assertEqual(ctx.exception.code, 1)
             self.assertIn("VH_HUB_MASTER_PASSWORD secret not found.", buf.getvalue())
 
@@ -362,17 +371,16 @@ class MainInitializationTests(unittest.TestCase):
             secrets_dir = Path(tmpdir)
             self._create_secrets(secrets_dir)
             buf = io.StringIO()
-            with redirect_stdout(buf):
-                with self.assertRaises(SystemExit) as ctx:
-                    setup.main(
-                        env={
-                            "VH_MYSQL_DB_HOST": "db",
-                            "VH_HUB_HOST": "hub",
-                            "VH_HUB_MASTER_NAME": "op",
-                        },
-                        secrets_dir=str(secrets_dir),
-                        connector=FakeConnector(fail_connect=True),
-                    )
+            with redirect_stdout(buf), self.assertRaises(SystemExit) as ctx:
+                setup.main(
+                    env={
+                        "VH_MYSQL_DB_HOST": "db",
+                        "VH_HUB_HOST": "hub",
+                        "VH_HUB_MASTER_NAME": "op",
+                    },
+                    secrets_dir=str(secrets_dir),
+                    connector=FakeConnector(fail_connect=True),
+                )
             self.assertEqual(ctx.exception.code, 1)
             self.assertIn("connection refused", buf.getvalue())
 
