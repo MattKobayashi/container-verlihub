@@ -1,5 +1,5 @@
 ARG DEBIAN_FRONTEND=noninteractive
-FROM debian:12.15-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS builder
+FROM debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS builder
 
 # Install dependencies and compile
 RUN apt-get update \
@@ -40,7 +40,7 @@ RUN mkdir -p /tmp/verlihub \
     && make -j"$(nproc)" \
     && make install DESTDIR=/tmp/verlihub
 
-FROM debian:12.15-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+FROM debian:13.8-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 WORKDIR /opt/verlihub/
 
 # Install s6-overlay installation dependencies
@@ -69,7 +69,7 @@ RUN apt-get --no-install-recommends --yes install \
     libpcre2-8-0 \
     libssl3 \
     libmaxminddb0 \
-    libicu72 \
+    libicu76 \
     libasprintf0v5 \
     libmariadb3 \
     pip \
