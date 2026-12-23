@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/MattKobayashi/container-verlihub/compare/v2.0.0...v2.0.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **docker:** update debian to v13 and replace libicu72 with libicu76 ([#203](https://github.com/MattKobayashi/container-verlihub/issues/203)) ([ae7aace](https://github.com/MattKobayashi/container-verlihub/commit/ae7aaced371c622d0cae3c71b2311d0a72d2b267))
+
 ## [2.0.0](https://github.com/MattKobayashi/container-verlihub/compare/v1.1.2...v2.0.0) (2026-12-14)
 
 
