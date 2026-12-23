@@ -69,7 +69,7 @@ RUN apt-get --no-install-recommends --yes install \
     libpcre2-8-0 \
     libssl3 \
     libmaxminddb0 \
-    libicu72 \
+    libicu76 \
     libasprintf0v5 \
     libmariadb3 \
     pip \
