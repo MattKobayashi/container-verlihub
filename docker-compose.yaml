@@ -49,7 +49,7 @@ services:
       start_period: 10s
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       timeout: 5s
-    image: mariadb:11.8.10-ubi9@sha256:22b62e627132521aebdcabaaf3be2dd259c8c5ab60a4d2a3f2ff78658facd39e
+    image: mariadb:11.8.10-ubi9@sha256:0cb45443ae80f37a8ddc7ed5403745b5a82d83c737f3febff1c142e0406edfaa
     restart: unless-stopped
     secrets:
       - VH_MYSQL_PASSWORD
